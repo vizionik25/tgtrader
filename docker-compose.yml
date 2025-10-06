@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  trading-bot:
+    build: .
+    container_name: pocketoption-trading-bot
+    environment:
+      - POCKETOPTION_USERNAME=${POCKETOPTION_USERNAME}
+      - POCKETOPTION_PASSWORD=${POCKETOPTION_PASSWORD}
+      - POCKETOPTION_DEMO_MODE=${POCKETOPTION_DEMO_MODE:-true}
+      - MCP_SERVER_URL=${MCP_SERVER_URL:-http://telegram-mcp:3000}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - ./logs:/app/logs
+      - ./config:/app/config
+    depends_on:
+      - telegram-mcp
+    restart: unless-stopped
+    networks:
+      - trading-network
+
+  telegram-mcp:
+    # This should be replaced with the actual telegram-mcp server image
+    # For now, this is a placeholder
+    image: telegram-mcp:latest
+    container_name: telegram-mcp-server
+    environment:
+      - TELEGRAM_API_ID=${TELEGRAM_API_ID}
+      - TELEGRAM_API_HASH=${TELEGRAM_API_HASH}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    networks:
+      - trading-network
+
+networks:
+  trading-network:
+    driver: bridge
+
+volumes:
+  logs:
+  config:

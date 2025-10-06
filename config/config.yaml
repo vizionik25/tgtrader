@@ -1,0 +1,40 @@
+pocketoption:
+  username: ""
+  password: ""
+  demo_mode: true
+  api_url: "https://pocketoption.com/api"
+
+mcp:
+  server_url: "http://localhost:3000"
+  timeout: 30
+  retry_attempts: 3
+
+ai:
+  model: "gemini-2.5-flash"
+  temperature: 0.7
+  max_tokens: 1000
+  min_confidence: 0.7
+  api_key: ""  # Set via environment variable GEMINI_API_KEY
+
+risk_management:
+  max_position_size: 10.0
+  max_daily_loss: 100.0
+  max_concurrent_trades: 5
+  stop_loss_percentage: 0.05
+  ai_risk_tolerance: 0.6
+
+telegram:
+  channels:
+    - "trading_signals_1"
+    - "trading_signals_2"
+
+logging:
+  level: "INFO"
+  file: "logs/trading_bot.log"
+  max_size: "10MB"
+  backup_count: 5
+
+trading:
+  default_amount: 1.0
+  currency: "USD"
+  auto_trade: false
