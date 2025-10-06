@@ -1,11 +1,71 @@
 pocketoption:
-  username: ""
-  password: ""
+  ssid: ""  # Your PocketOption SSID from browser (format: 42["auth",{...}])
   demo_mode: true
-  api_url: "https://pocketoption.com/api"
+  enable_logging: true
 
+trading:
+  auto_trade: false  # Set to true to enable automatic trading
+  default_amount: 1.0  # Default trade amount in USD
+  min_amount: 1.0  # Minimum allowed trade amount
+  max_amount: 100.0  # Maximum allowed trade amount
+  default_expiry_minutes: 5  # Default expiry time if not specified in signal
+  allowed_assets:  # List of allowed trading assets (empty = allow all)
+    - "EURUSD_otc"
+    - "GBPUSD_otc" 
+    - "USDJPY_otc"
+    - "AUDUSD_otc"
+    - "USDCAD_otc"
+    - "GBPAUD_otc"  # Add this missing pair
+    - "AUDCAD_otc"  # Add this missing pair
+  currency: "USD"
+  
+signal_processing:
+  min_confidence: 0.75  # Minimum confidence score to process signal
+  signal_timeout_minutes: 10  # How long signals remain valid
+  duplicate_filter: true  # Filter duplicate signals from same source
+  require_all_fields: true  # Require asset, direction, expiry, amount
+  asset_mapping:  # Map signal assets to PocketOption assets
+    "EUR/USD": "EURUSD_otc"
+    "GBP/USD": "GBPUSD_otc"
+    "USD/JPY": "USDJPY_otc"
+    "EURUSD": "EURUSD_otc"
+    "GBPUSD": "GBPUSD_otc"
+    "USDJPY": "USDJPY_otc"
+  
+risk_management:
+  max_position_size: 10.0  # Maximum single trade amount
+  max_daily_loss: 100.0  # Stop trading if daily loss exceeds this
+  max_concurrent_trades: 3  # Maximum number of simultaneous trades
+  daily_trade_limit: 50  # Maximum trades per day
+  stop_loss_percentage: 0.05  # Stop loss as percentage of balance
+  position_size_percentage: 0.01  # Trade size as percentage of balance
+  
+telegram:
+  channels:  # Telegram channels to monitor for signals
+    - "trading_signals_1"
+    - "premium_signals"
+    - "forex_alerts"
+  message_filters:  # Keywords that indicate trading signals
+    - "CALL"
+    - "PUT"
+    - "BUY"
+    - "SELL"
+    - "SIGNAL"
+    - "🚀"
+    - "📈"
+    - "📉"
+
+# Telegram MCP Server Configuration (uses stdio, not HTTP)
+# Note: telegram-mcp server runs via stdio protocol, not HTTP
+# Telegram credentials are configured in external/telegram-mcp/.env
+telegram_mcp:
+  timeout: 30
+  retry_attempts: 3
+  retry_delay: 5
+  health_check_interval: 60
+
+# MCP Configuration (Model Context Protocol via stdio)
 mcp:
-  server_url: "http://localhost:3000"
   timeout: 30
   retry_attempts: 3
 
@@ -16,25 +76,8 @@ ai:
   min_confidence: 0.7
   api_key: ""  # Set via environment variable GEMINI_API_KEY
 
-risk_management:
-  max_position_size: 10.0
-  max_daily_loss: 100.0
-  max_concurrent_trades: 5
-  stop_loss_percentage: 0.05
-  ai_risk_tolerance: 0.6
-
-telegram:
-  channels:
-    - "trading_signals_1"
-    - "trading_signals_2"
-
 logging:
   level: "INFO"
   file: "logs/trading_bot.log"
   max_size: "10MB"
   backup_count: 5
-
-trading:
-  default_amount: 1.0
-  currency: "USD"
-  auto_trade: false

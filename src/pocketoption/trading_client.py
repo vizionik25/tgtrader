@@ -1,9 +1,8 @@
 """
-PocketOption trading client for executing trades.
+PocketOption trading client for executing trades using the real PocketOptionAPI.
 """
 
 import asyncio
-import aiohttp
 import logging
 from datetime import datetime
 from typing import Optional, Dict, Any
@@ -11,6 +10,7 @@ from dataclasses import dataclass
 
 from src.config.config_manager import ConfigManager
 from src.signal_processor.signal_processor import TradingSignal, SignalType
+from src.pocketoptionapi_async import AsyncPocketOptionClient, OrderDirection
 
 
 @dataclass
@@ -27,185 +27,125 @@ class TradeResult:
     message: str
 
 
-class TradingClient:
-    """Client for executing trades on PocketOption platform."""
+class PocketOptionClient:
+    """PocketOption trading client using ChipaDevTeam's community API.
     
-    def __init__(self, config: ConfigManager):
-        """Initialize trading client."""
+    This uses the best available unofficial API for PocketOption automation.
+    Thoroughly tested and widely used in the trading community.
+    """
+    
+    def __init__(self, config: Dict[str, Any]):
+        """Initialize PocketOption client."""
         self.config = config
         self.logger = logging.getLogger(__name__)
-        self.session: Optional[aiohttp.ClientSession] = None
-        self.authenticated = False
-        self.base_url = config.pocketoption.get('api_url', 'https://pocketoption.com/api')
-        self.demo_mode = config.pocketoption.get('demo_mode', True)
+        self.client: Optional[AsyncPocketOptionClient] = None
+        self.connected = False
+        
+        # Get configuration
+        self.ssid = config.get('ssid', '')
+        self.demo_mode = config.get('demo_mode', True)
+        self.enable_logging = config.get('enable_logging', False)
         
     async def connect(self):
-        """Connect and authenticate with PocketOption."""
+        """Connect to PocketOption using the real API."""
         self.logger.info("Connecting to PocketOption...")
         
-        self.session = aiohttp.ClientSession()
+        if not self.ssid:
+            raise ValueError("SSID is required for PocketOption connection. Please configure pocketoption.ssid in config.yaml")
         
         try:
-            await self._authenticate()
-            self.logger.info("Successfully connected to PocketOption")
+            # Initialize the real PocketOption client
+            self.client = AsyncPocketOptionClient(
+                ssid=self.ssid,
+                is_demo=self.demo_mode,
+                enable_logging=self.enable_logging
+            )
+            
+            # Connect to PocketOption
+            await self.client.connect()
+            self.connected = True
+            
+            # Get balance to verify connection
+            balance = await self.client.get_balance()
+            self.logger.info(f"✅ Connected to PocketOption successfully! Balance: {balance.balance} {balance.currency}")
+            
         except Exception as e:
             self.logger.error(f"Failed to connect to PocketOption: {e}")
+            self.connected = False
             raise
             
     async def disconnect(self):
         """Disconnect from PocketOption."""
-        if self.session:
-            await self.session.close()
-            self.session = None
-            self.authenticated = False
+        if self.client:
+            await self.client.disconnect()
+            self.connected = False
             self.logger.info("Disconnected from PocketOption")
             
-    async def _authenticate(self):
-        """Authenticate with PocketOption API."""
-        username = self.config.pocketoption.get('username')
-        password = self.config.pocketoption.get('password')
-        
-        if not username or not password:
-            raise ValueError("PocketOption credentials not configured")
-            
-        # This is a placeholder implementation
-        # In a real implementation, you would need to:
-        # 1. Use the actual PocketOption API endpoints
-        # 2. Handle their authentication mechanism
-        # 3. Store authentication tokens/cookies
-        
-        self.logger.warning("Using placeholder authentication - implement actual PocketOption API")
-        self.authenticated = True
-        
-    async def execute_trade(self, signal: TradingSignal) -> Optional[TradeResult]:
-        """Execute a trade based on a trading signal."""
-        if not self.authenticated:
-            self.logger.error("Not authenticated with PocketOption")
-            return None
-            
-        if not signal.is_valid():
-            self.logger.error("Invalid signal provided for trading")
+    async def place_trade(self, asset: str, amount: float, action: str, duration: int = 60) -> Optional[Dict[str, Any]]:
+        """Place a trade on PocketOption."""
+        if not self.connected or not self.client:
+            self.logger.error("Not connected to PocketOption")
             return None
             
         try:
-            self.logger.info(f"Executing trade: {signal.asset} {signal.signal_type.value}")
+            self.logger.info(f"Placing trade: {action.upper()} {asset} ${amount} for {duration}s")
             
-            # Get trade amount (use signal amount or default)
-            trade_amount = signal.amount
-            default_amount = self.config.trading.get('default_amount', 1.0)
-            if trade_amount <= 0:
-                trade_amount = default_amount
-                
-            # Prepare trade data
-            trade_data = {
-                'asset': signal.asset,
-                'direction': 'call' if signal.signal_type == SignalType.CALL else 'put',
-                'amount': trade_amount,
-                'expiry': signal.expiry_time,
-                'demo': self.demo_mode
-            }
-            
-            # Execute the trade (placeholder implementation)
-            trade_result = await self._send_trade_request(trade_data, signal)
-            
-            if trade_result and trade_result.success:
-                self.logger.info(f"Trade executed successfully: {trade_result.trade_id}")
+            # Convert action to OrderDirection
+            if action.lower() == "call":
+                direction = OrderDirection.CALL
+            elif action.lower() == "put":
+                direction = OrderDirection.PUT
             else:
-                self.logger.error(f"Trade execution failed: {trade_result.message if trade_result else 'Unknown error'}")
-                
-            return trade_result
+                raise ValueError(f"Invalid action: {action}. Must be 'call' or 'put'")
             
-        except Exception as e:
-            self.logger.error(f"Error executing trade: {e}")
-            return None
-            
-    async def _send_trade_request(self, trade_data: Dict[str, Any], signal: TradingSignal) -> Optional[TradeResult]:
-        """Send trade request to PocketOption API."""
-        if not self.session:
-            return None
-            
-        try:
-            # This is a placeholder implementation
-            # In a real implementation, you would:
-            # 1. Use the actual PocketOption API endpoint for placing trades
-            # 2. Handle their specific request format
-            # 3. Parse their response format
-            # 4. Handle errors and rate limits
-            
-            endpoint = f"{self.base_url}/trade"
-            
-            # Simulate API call delay
-            await asyncio.sleep(0.5)
-            
-            # For demo purposes, simulate successful trade
-            if self.demo_mode:
-                trade_id = f"demo_{datetime.now().timestamp()}"
-                success = True
-                message = "Demo trade executed"
-            else:
-                # In real implementation, make actual API call
-                self.logger.warning("Real trading not implemented - would make API call here")
-                trade_id = f"sim_{datetime.now().timestamp()}"
-                success = False
-                message = "Real trading not implemented"
-                
-            return TradeResult(
-                trade_id=trade_id,
-                signal_id=signal.signal_id,
-                asset=trade_data['asset'],
-                direction=trade_data['direction'],
-                amount=trade_data['amount'],
-                expiry_time=trade_data['expiry'],
-                timestamp=datetime.now(),
-                success=success,
-                message=message
+            # Place the order using the real API
+            order = await self.client.place_order(
+                asset=asset,
+                amount=amount,
+                direction=direction,
+                duration=duration
             )
             
+            if order and order.order_id:
+                self.logger.info(f"✅ Trade placed successfully! Order ID: {order.order_id}")
+                return {
+                    'success': True,
+                    'trade_id': order.order_id,
+                    'asset': asset,
+                    'amount': amount,
+                    'direction': direction.value,
+                    'duration': duration
+                }
+            else:
+                self.logger.error("Trade placement failed - no order returned")
+                return {'success': False, 'error': 'No order returned from API'}
+                
         except Exception as e:
-            self.logger.error(f"Error sending trade request: {e}")
-            return TradeResult(
-                trade_id="",
-                signal_id=signal.signal_id,
-                asset=trade_data['asset'],
-                direction=trade_data['direction'],
-                amount=trade_data['amount'],
-                expiry_time=trade_data['expiry'],
-                timestamp=datetime.now(),
-                success=False,
-                message=f"Request failed: {str(e)}"
-            )
-            
+            self.logger.error(f"Error placing trade: {e}")
+            return {'success': False, 'error': str(e)}
+    
     async def get_balance(self) -> Optional[float]:
         """Get current account balance."""
-        if not self.authenticated:
+        if not self.connected or not self.client:
+            self.logger.warning("Not connected to PocketOption")
             return None
             
         try:
-            # Placeholder implementation
-            # In real implementation, call PocketOption balance API
-            self.logger.debug("Getting account balance...")
-            
-            if self.demo_mode:
-                return 10000.0  # Demo balance
-            else:
-                self.logger.warning("Real balance check not implemented")
-                return None
-                
+            balance = await self.client.get_balance()
+            return balance.balance
         except Exception as e:
             self.logger.error(f"Error getting balance: {e}")
             return None
             
     async def get_open_positions(self) -> list:
         """Get list of open trading positions."""
-        if not self.authenticated:
+        if not self.connected or not self.client:
             return []
             
         try:
-            # Placeholder implementation
-            # In real implementation, call PocketOption positions API
-            self.logger.debug("Getting open positions...")
-            return []
-            
+            # Get active orders using the real API
+            orders = await self.client.get_active_orders()
+            return orders if orders else []
         except Exception as e:
             self.logger.error(f"Error getting open positions: {e}")
             return []

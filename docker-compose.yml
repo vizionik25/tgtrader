@@ -5,10 +5,8 @@ services:
     build: .
     container_name: pocketoption-trading-bot
     environment:
-      - POCKETOPTION_USERNAME=${POCKETOPTION_USERNAME}
-      - POCKETOPTION_PASSWORD=${POCKETOPTION_PASSWORD}
+      - POCKETOPTION_SSID=${POCKETOPTION_SSID}
       - POCKETOPTION_DEMO_MODE=${POCKETOPTION_DEMO_MODE:-true}
-      - MCP_SERVER_URL=${MCP_SERVER_URL:-http://telegram-mcp:3000}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:

@@ -1,160 +1,210 @@
 """
-PocketOption Trading Bot
-Main entry point for the trading bot application.
+PocketOption trading bot using UNOFFICIAL API.
+
+WARNING: Uses third-party reverse-engineered API (ChipaDevTeam).
+PocketOption has NO official API. Use at your own risk.
 """
 
 import asyncio
-import logging
 import signal
 import sys
-from pathlib import Path
+import logging
 
 from src.config.config_manager import ConfigManager
-from src.mcp_client.mcp_client import MCPClient
+from src.telegram_mcp import create_telegram_mcp_client
 from src.signal_processor.signal_processor import SignalProcessor
-from src.pocketoption.trading_client import TradingClient
-from src.risk_manager.risk_manager import RiskManager
-from src.ai_model.gemini_analyzer import GeminiAIAnalyzer
+from src.pocketoption.trading_client import PocketOptionClient
 from src.utils.logger import setup_logging
 
 
 class TradingBot:
-    """Main trading bot class that orchestrates all components."""
+    """Simple trading bot for PocketOption."""
     
     def __init__(self):
+        """Initialize the trading bot."""
         self.config = ConfigManager()
-        self.logger = setup_logging(self.config)
-        self.mcp_client = MCPClient(self.config)
+        self.logger = logging.getLogger(__name__)
+        
+        # Initialize components
+        self.telegram_client = None
         self.signal_processor = SignalProcessor(self.config)
-        self.trading_client = TradingClient(self.config)
-        self.risk_manager = RiskManager(self.config)
-        self.ai_analyzer = GeminiAIAnalyzer(self.config)
+        
+        # Get PocketOption config safely
+        pocketoption_config = self.config.get('pocketoption', {})
+        if pocketoption_config is None:
+            pocketoption_config = {}
+        self.trading_client = PocketOptionClient(pocketoption_config)
+        
+        # Bot state
         self.running = False
         
-    async def start(self):
-        """Start the trading bot."""
-        self.logger.info("Starting PocketOption Trading Bot...")
-        
+    async def initialize(self) -> bool:
+        """Initialize all components."""
         try:
-            # Initialize components
-            await self._initialize_ai_model()
-            await self.mcp_client.connect()
+            self.logger.info("🚀 Initializing PocketOption Trading Bot...")
+            
+            # Initialize telegram client if configured
+            telegram_config = self.config.get('telegram_mcp', {})
+            if telegram_config:
+                self.telegram_client = create_telegram_mcp_client(telegram_config)
+                if await self.telegram_client.start():
+                    self.logger.info("✅ Telegram client connected")
+                else:
+                    self.logger.warning("⚠️ Telegram client failed to connect")
+            
+            # Initialize PocketOption client
             await self.trading_client.connect()
             
-            self.running = True
-            self.logger.info("Trading bot started successfully")
-            
-            # Main loop
-            await self.run_main_loop()
+            self.logger.info("✅ Trading bot initialized successfully")
+            return True
             
         except Exception as e:
-            self.logger.error(f"Error starting trading bot: {e}")
-            await self.stop()
-            
-    async def stop(self):
-        """Stop the trading bot."""
-        self.logger.info("Stopping trading bot...")
-        self.running = False
+            self.logger.error(f"❌ Failed to initialize trading bot: {e}")
+            return False
+    
+    async def run(self):
+        """Run the main trading bot loop."""
+        self.running = True
+        self.logger.info("🎯 Starting trading bot main loop...")
         
-        # Cleanup connections
-        if hasattr(self, 'mcp_client'):
-            await self.mcp_client.disconnect()
-        if hasattr(self, 'trading_client'):
-            await self.trading_client.disconnect()
-            
-        self.logger.info("Trading bot stopped")
+        # Setup graceful shutdown
+        def signal_handler(signum, frame):
+            self.logger.info(f"Received signal {signum}, shutting down...")
+            self.running = False
         
-    async def _initialize_ai_model(self):
-        """Initialize the AI model with API key."""
+        signal.signal(signal.SIGINT, signal_handler)
+        signal.signal(signal.SIGTERM, signal_handler)
+        
         try:
-            # Get API key from configuration
-            api_key = self.config.ai.get('api_key')
-            
-            if not api_key:
-                raise ValueError(
-                    "Gemini API key not configured. Please set GEMINI_API_KEY environment variable "
-                    "or add it to your config.yaml file."
-                )
-                
-            await self.ai_analyzer.initialize(api_key)
-            self.logger.info("AI model initialized successfully")
-            
-        except Exception as e:
-            self.logger.error(f"Failed to initialize AI model: {e}")
-            raise
-        
-    async def run_main_loop(self):
-        """Main processing loop."""
-        while self.running:
-            try:
-                # Get new signals from MCP server
-                signals = await self.mcp_client.get_signals()
-                
-                for signal_data in signals:
-                    # Process the signal
-                    processed_signal = self.signal_processor.process_signal(signal_data)
+            while self.running:
+                try:
+                    # Check for new signals
+                    await self._check_for_signals()
                     
-                    if processed_signal and processed_signal.is_valid():
-                        # AI Analysis - let AI decide on the trade
-                        ai_analysis = await self.ai_analyzer.analyze_signal(
-                            signal_data=signal_data.__dict__ if hasattr(signal_data, '__dict__') else signal_data
-                        )
-                        
-                        self.logger.info(f"AI Analysis: {ai_analysis.decision.value} (confidence: {ai_analysis.confidence:.2f})")
-                        self.logger.info(f"AI Reasoning: {ai_analysis.reasoning}")
-                        
-                        # Check if AI recommends executing the trade
-                        if await self.ai_analyzer.should_execute_trade(ai_analysis):
-                            # Check risk management
-                            if self.risk_manager.can_trade(processed_signal):
-                                # Use AI suggested amounts if available
-                                if ai_analysis.suggested_amount:
-                                    processed_signal.amount = ai_analysis.suggested_amount
-                                if ai_analysis.suggested_expiry:
-                                    processed_signal.expiry_time = ai_analysis.suggested_expiry
-                                
-                                # Execute trade
-                                trade_result = await self.trading_client.execute_trade(processed_signal)
-                                
-                                if trade_result:
-                                    self.risk_manager.update_positions(trade_result)
-                                    self.logger.info(f"Trade executed: {trade_result}")
-                                    
-                                    # Log AI contribution
-                                    self.logger.info(f"Trade executed based on AI recommendation (confidence: {ai_analysis.confidence:.2f})")
-                                else:
-                                    self.logger.warning("Trade execution failed")
-                            else:
-                                self.logger.warning("Trade rejected by risk manager despite AI approval")
-                        else:
-                            self.logger.info(f"Trade rejected by AI: {ai_analysis.reasoning}")
+                    # Check account status
+                    await self._check_account_status()
+                    
+                    # Wait before next iteration
+                    await asyncio.sleep(10)
+                    
+                except Exception as e:
+                    self.logger.error(f"Error in main loop: {e}")
+                    await asyncio.sleep(30)
+                    
+        except KeyboardInterrupt:
+            self.logger.info("Bot stopped by user")
+        finally:
+            await self._cleanup()
+    
+    async def _check_for_signals(self):
+        """Check for new trading signals from Telegram."""
+        if not self.telegram_client:
+            return
+            
+        try:
+            # Get recent signals from telegram
+            signals = await self.telegram_client.get_recent_signals(
+                signal_chats=[],  # Will use all available chats
+                lookback_hours=1  # Check last hour
+            )
+            
+            if not signals:
+                return
+            
+            self.logger.info(f"📨 Found {len(signals)} potential signals")
+            
+            # Process each signal
+            for telegram_message in signals:
+                signal = self.signal_processor.process_signal({
+                    'text': telegram_message.text,
+                    'timestamp': telegram_message.timestamp.timestamp(),
+                    'id': str(telegram_message.message_id)
+                })
                 
-                # Sleep before next iteration
-                await asyncio.sleep(1)
+                if signal and signal.is_valid():
+                    await self._execute_signal(signal)
+                    
+        except Exception as e:
+            self.logger.error(f"Error checking for signals: {e}")
+    
+    async def _execute_signal(self, signal):
+        """Execute a trading signal."""
+        try:
+            # Check if auto-trading is enabled
+            trading_config = self.config.get('trading', {})
+            auto_trade = trading_config.get('auto_trade', False) if trading_config else False
+            
+            if not auto_trade:
+                self.logger.info(f"📊 Signal detected: {signal.signal_type.value} {signal.asset} "
+                               f"${signal.amount} for {signal.expiry_time}min (auto-trade disabled)")
+                return
+            
+            # Execute the trade
+            self.logger.info(f"⚡ Executing trade: {signal.signal_type.value} {signal.asset}")
+            
+            trade_result = await self.trading_client.place_trade(
+                asset=signal.asset,
+                amount=signal.amount,
+                action=signal.signal_type.value.lower(),  # "call" or "put"
+                duration=signal.expiry_time * 60  # Convert minutes to seconds
+            )
+            
+            if trade_result and trade_result.get('success'):
+                self.logger.info(f"✅ Trade executed successfully! ID: {trade_result.get('trade_id')}")
+            else:
+                error = trade_result.get('error', 'Unknown error') if trade_result else 'No response'
+                self.logger.error(f"❌ Trade execution failed: {error}")
                 
-            except Exception as e:
-                self.logger.error(f"Error in main loop: {e}")
-                await asyncio.sleep(5)  # Wait before retrying
+        except Exception as e:
+            self.logger.error(f"Error executing signal: {e}")
+    
+    async def _check_account_status(self):
+        """Check account balance and status."""
+        try:
+            balance = await self.trading_client.get_balance()
+            if balance is not None:
+                self.logger.debug(f"💰 Current balance: ${balance:.2f}")
+            
+            # Check open positions
+            positions = await self.trading_client.get_open_positions()
+            if positions:
+                self.logger.debug(f"📈 Open positions: {len(positions)}")
+                
+        except Exception as e:
+            self.logger.debug(f"Error checking account status: {e}")
+    
+    async def _cleanup(self):
+        """Cleanup resources."""
+        self.logger.info("🧹 Cleaning up resources...")
+        
+        if self.telegram_client:
+            await self.telegram_client.stop()
+        
+        if self.trading_client:
+            await self.trading_client.disconnect()
+        
+        self.logger.info("✅ Cleanup completed")
 
 
 async def main():
-    """Main function."""
-    bot = TradingBot()
-    
-    # Setup signal handlers for graceful shutdown
-    def signal_handler(signum, frame):
-        asyncio.create_task(bot.stop())
-    
-    signal.signal(signal.SIGINT, signal_handler)
-    signal.signal(signal.SIGTERM, signal_handler)
-    
+    """Main entry point."""
     try:
-        await bot.start()
-    except KeyboardInterrupt:
-        await bot.stop()
+        # Setup logging
+        config = ConfigManager()
+        setup_logging(config)
+        
+        # Create and initialize bot
+        bot = TradingBot()
+        
+        if not await bot.initialize():
+            print("❌ Failed to initialize trading bot")
+            sys.exit(1)
+        
+        # Run the bot
+        await bot.run()
+        
     except Exception as e:
-        logging.error(f"Unexpected error: {e}")
-        await bot.stop()
+        logging.error(f"Fatal error: {e}")
         sys.exit(1)
 
 

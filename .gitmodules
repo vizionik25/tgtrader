@@ -1,0 +1,6 @@
+[submodule "external/telegram-mcp"]
+	path = external/telegram-mcp
+	url = https://github.com/vizionik25/telegram-mcp.git
+[submodule "external/PocketOptionAPI"]
+	path = external/PocketOptionAPI
+	url = https://github.com/ChipaDevTeam/PocketOptionAPI.git

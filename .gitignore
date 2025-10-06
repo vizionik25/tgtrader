@@ -1,0 +1,153 @@
+# Environment files with sensitive data
+.env
+.env.local
+.env.*.local
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+.env/
+venv/
+ENV/
+env/
+.python-version
+
+# Package managers
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.coverage.*
+.cache
+.pytest_cache/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# IDEs and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-*
+
+# Logs
+logs/
+*.log
+log/
+*.log.*
+
+# Trading data and sessions
+*.session
+*.session-journal
+trading_data/
+backtest_results/
+*.db
+*.sqlite
+*.sqlite3
+
+# Temporary files
+tmp/
+temp/
+.tmp/
+*.tmp
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Docker
+.dockerignore
+
+# UV package manager
+.uv/
+uv.lock
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# pyenv
+.python-version
+
+# Sensitive configuration files
+config/secrets.yaml
+config/production.yaml
+secrets/
+
+# PocketOption specific
+ssid.txt
+account_data/
+trade_history/
+
+# AI model cache
+.cache/
+model_cache/
+
+# Backup files
+*.bak
+*.backup
+*.old
+
+# Test coverage
+htmlcov/
+.tox/
+coverage.xml
+*.cover
+.hypothesis/
+
+# Telegram session files
+external/telegram-mcp/.session*
+external/telegram-mcp/telegram_session*
+
+# External submodules config (keep structure, ignore sensitive data)
+external/telegram-mcp/.env
+external/PocketOptionAPI/.env
+
+# API keys and credentials
+api_keys.txt
+credentials.json
+keys/
+
+# Development and testing
+.development/
+test_results/
+debug/
+sandbox/
+
+# Development documentation (temporary files created during development)
+FINAL_STATUS.md
+STATUS.md
+SETUP_GUIDE.md
+TELEGRAM_MCP_STATUS.md
+
+# GitHub Copilot configuration
+.github/copilot-instructions.md
+
+# Keep README.md (these are permanent)

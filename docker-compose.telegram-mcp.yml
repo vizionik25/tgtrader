@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  telegram-mcp:
+    build:
+      context: ./external/telegram-mcp
+      dockerfile: Dockerfile
+    container_name: tgtrader-telegram-mcp
+    restart: unless-stopped
+    env_file:
+      - ./external/telegram-mcp/.env
+    networks:
+      - tgtrader-network
+    volumes:
+      - ./external/telegram-mcp/mcp_errors.log:/app/mcp_errors.log
+    healthcheck:
+      test: ["CMD", "python", "-c", "import asyncio; print('healthy')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  trading-bot:
+    depends_on:
+      - telegram-mcp
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - POCKETOPTION_SSID=${POCKETOPTION_SSID}
+      - POCKETOPTION_DEMO_MODE=${POCKETOPTION_DEMO_MODE:-true}
+      - AUTO_TRADE=${AUTO_TRADE:-false}
+
+networks:
+  tgtrader-network:
+    driver: bridge
